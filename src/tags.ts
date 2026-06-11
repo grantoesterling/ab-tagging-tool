@@ -1,14 +1,14 @@
 // The fixed set of 8 tags, bound to number keys 1-8 by their array order.
-// PLACEHOLDERS — pending confirmation of the real 8 tags from the team.
+// Confirmed with the team. Stored verbatim in labels.tag (case + spacing significant).
 export const TAGS = [
-  "painterly",
-  "minimal",
-  "geometric",
-  "abstract",
-  "landscape",
-  "figurative",
-  "textural",
-  "monochrome",
+  "Botanical",
+  "Geometric",
+  "Painterly",
+  "Minimal",
+  "Landscape",
+  "Digital Remnants / Glitch",
+  "Figurative",
+  "Architectural",
 ] as const;
 
 export type Tag = (typeof TAGS)[number];
