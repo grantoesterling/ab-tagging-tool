@@ -71,3 +71,23 @@ The team needs the app on Next.js (overrides the original "no Next.js / static S
 **Decisions**
 - Deploy target is now Next.js on Vercel (native) rather than a static SPA. README (Phase 5) will reflect this.
 - Kept it a single client-rendered page to stay as close to the original SPA behavior as possible.
+- `package.json` keeps `"type": "module"` (Next supports it); required so the tsx scripts can use `import.meta` + top-level await.
+
+## Phase 3 — Tagging loop (suggestions-shown mode)
+
+**Landed**
+- `src/Review.tsx` — full interactive screen: 6-image grid + 8-tag multi-select list (keys 1–8 shown), model badge on suggested tags, Save / Back / Skip buttons with key hints.
+- `src/App.tsx` — interaction logic:
+  - Per-project selection init: a previously committed set wins (revisiting, incl. zero-tag); else suggestions mode pre-selects model∩vocab; blind selects nothing.
+  - `Enter` = diff-based save (insert added, delete removed human rows) + upsert review + advance. **Optimistic** local update + advance for throughput; failures surface a toast.
+  - `S` = skip = commit review with no label change (zero-tag commit is a first-class, distinguishable state).
+  - `←` = previous project (discards unsaved toggles, as intended).
+  - Keys 1–8 toggle; ignores typing in inputs; progress = `reviewed / total`; "already reviewed" pill when revisiting.
+- Done screen when the queue is exhausted.
+
+**Verified** (temporary `scripts/_smoke.ts`, since removed) against live Supabase:
+- save → edit (delete one) → skip (zero-tag) → model rows untouched (231) → export human-only excludes zero-tag + model → cleanup. All PASS.
+
+**Punted**
+- Blind-mode reveal + agree/disagree flag — Phase 4.
+- Export button (logic exists in `db.fetchExport`) + README — Phase 5.

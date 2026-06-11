@@ -1,16 +1,20 @@
-import type { Project } from "./types";
+import { TAGS } from "./tags";
+import type { Mode, Project } from "./types";
 
-// Phase 2: read-only queue view — shows the current project, progress, and lets you
-// page through the queue to confirm resume works. Tagging / save / keyboard land in Phase 3.
 type Props = {
-  project: Project | null;
+  project: Project;
   index: number;
   total: number;
   reviewedCount: number;
   tagger: string;
+  mode: Mode;
+  selected: Set<string>;
   modelTags: Set<string>;
+  alreadyReviewed: boolean;
+  onToggle: (tag: string) => void;
+  onSave: () => void;
+  onSkip: () => void;
   onPrev: () => void;
-  onNext: () => void;
 };
 
 export function Review({
@@ -19,27 +23,25 @@ export function Review({
   total,
   reviewedCount,
   tagger,
+  mode,
+  selected,
   modelTags,
+  alreadyReviewed,
+  onToggle,
+  onSave,
+  onSkip,
   onPrev,
-  onNext,
 }: Props) {
-  if (!project) {
-    return (
-      <div className="done">
-        <h1>All caught up 🎉</h1>
-        <p className="muted">
-          {tagger}: {reviewedCount} / {total} reviewed.
-        </p>
-      </div>
-    );
-  }
-
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">AB Tagging · {tagger}</div>
+        <div className="brand">
+          AB Tagging · {tagger}
+          <span className="mode-pill">{mode === "suggestions" ? "suggestions" : "blind"}</span>
+        </div>
         <div className="progress">
           {reviewedCount} / {total} reviewed · #{index + 1} in queue
+          {alreadyReviewed && <span className="reviewed-pill">already reviewed</span>}
         </div>
       </header>
 
@@ -47,12 +49,7 @@ export function Review({
         <section className="images">
           <div className="meta">
             <h1>{project.name}</h1>
-            <p>
-              {project.artist}
-              {modelTags.size > 0 && (
-                <span className="muted"> · model: {[...modelTags].join(", ")}</span>
-              )}
-            </p>
+            <p>{project.artist}</p>
           </div>
           <div className="grid">
             {project.sampleImageUrls.map((url, i) => (
@@ -62,14 +59,40 @@ export function Review({
         </section>
 
         <aside className="tags">
-          <p className="muted">Tagging UI lands in Phase 3.</p>
-          <div className="nav">
-            <button onClick={onPrev} disabled={index <= 0}>
-              ← Prev
+          <ul>
+            {TAGS.map((tag, i) => {
+              const isSelected = selected.has(tag);
+              const isModel = mode === "suggestions" && modelTags.has(tag);
+              return (
+                <li
+                  key={tag}
+                  className={isSelected ? "selected" : ""}
+                  onClick={() => onToggle(tag)}
+                >
+                  <span className="key">{i + 1}</span>
+                  <span className="label">{tag}</span>
+                  {isModel && <span className="badge">model</span>}
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="actions">
+            <button className="primary" onClick={onSave}>
+              Save <kbd>Enter</kbd>
             </button>
-            <button onClick={onNext} disabled={index >= total - 1}>
-              Next →
-            </button>
+            <div className="nav">
+              <button onClick={onPrev} disabled={index <= 0}>
+                <kbd>←</kbd> Back
+              </button>
+              <button onClick={onSkip}>
+                Skip <kbd>S</kbd>
+              </button>
+            </div>
+            <p className="hint muted">
+              Keys <kbd>1</kbd>–<kbd>8</kbd> toggle tags · <kbd>Enter</kbd> saves &amp; advances ·{" "}
+              <kbd>S</kbd> commits with no change · <kbd>←</kbd> goes back
+            </p>
           </div>
         </aside>
       </main>
