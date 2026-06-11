@@ -17,6 +17,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { config } from "dotenv";
+import ws from "ws";
+
+// supabase-js eagerly constructs a realtime client that needs a WebSocket impl;
+// Node < 22 has no global WebSocket. We never use realtime, but the constructor
+// still runs, so provide one. (Browser build is unaffected.)
+(globalThis as unknown as { WebSocket?: unknown }).WebSocket ??= ws;
 
 config();
 

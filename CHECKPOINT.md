@@ -51,7 +51,23 @@ Running log of what landed per phase, decisions made, and anything punted.
 - Blind mode reveal/agreement — Phase 4.
 - Export button + README — Phase 5.
 
-**Blocking before Phase 2 can be verified live (need from you)**
-- A Supabase project (free tier) with `schema.sql` applied.
-- `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY` in a local `.env` (copy `.env.example`).
-- Then: `npm run seed` to load model suggestions, and verify resume with two names.
+**Phase 2 verified live**
+- Supabase project created, `schema.sql` applied, `.env` filled in.
+- `npm run seed` loaded **231** model rows into `labels` (idempotent).
+- DB read/write path probed with the anon key (RLS off): read model labels, read per-tagger reviews, upsert + delete a review — all succeed.
+
+## Stack change — Vite → Next.js (per team request)
+
+The team needs the app on Next.js (overrides the original "no Next.js / static SPA" line). Migrated while preserving every other constraint.
+
+**Landed**
+- Next.js 15 App Router under `src/app/` (`layout.tsx`, `page.tsx`, `globals.css`). `next.config.mjs` (eslint ignored during builds, unoptimized images).
+- App is **client-only**: `src/App.tsx` is a `"use client"` component, renders only after mount (no SSR of localStorage/Supabase). Still no API routes / server functions — client ↔ Supabase only.
+- Env wiring switched to `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` (browser); seed still uses `SUPABASE_URL` / `SUPABASE_ANON_KEY`.
+- `scripts/seed.ts` polyfills `ws` so supabase-js's realtime constructor works under Node < 22.
+- Removed `vite.config.ts`, `index.html`, `src/main.tsx`, `src/vite-env.d.ts`. Scripts (`fetch:projects`, `seed`) unchanged.
+- `next build` + `tsc --noEmit` (app + scripts) pass.
+
+**Decisions**
+- Deploy target is now Next.js on Vercel (native) rather than a static SPA. README (Phase 5) will reflect this.
+- Kept it a single client-rendered page to stay as close to the original SPA behavior as possible.

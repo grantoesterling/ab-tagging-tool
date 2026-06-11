@@ -1,4 +1,6 @@
-import { useCallback, useState } from "react";
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
 import { Landing } from "./Landing";
 import { Review } from "./Review";
 import { PROJECTS } from "./projects";
@@ -13,9 +15,12 @@ const EMPTY = new Set<string>();
 type Session = { tagger: string; mode: Mode };
 
 export function App() {
+  const [mounted, setMounted] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => setMounted(true), []);
 
   const [reviewed, setReviewed] = useState<Set<string>>(EMPTY);
   const [modelLabels, setModelLabels] = useState<Map<string, Set<string>>>(new Map());
@@ -42,6 +47,9 @@ export function App() {
       setLoading(false);
     }
   }, []);
+
+  // Client-only SPA: don't render browser-state-dependent UI during SSR.
+  if (!mounted) return null;
 
   if (!session) {
     return (
