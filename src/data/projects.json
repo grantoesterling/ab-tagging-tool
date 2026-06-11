@@ -1,0 +1,17 @@
+[
+  {
+    "id": "sample-1",
+    "name": "Sample Project",
+    "artist": "Placeholder Artist",
+    "sampleImageUrls": [
+      "https://picsum.photos/seed/ab1/600/600",
+      "https://picsum.photos/seed/ab2/600/600",
+      "https://picsum.photos/seed/ab3/600/600",
+      "https://picsum.photos/seed/ab4/600/600",
+      "https://picsum.photos/seed/ab5/600/600",
+      "https://picsum.photos/seed/ab6/600/600",
+      "https://picsum.photos/seed/ab7/600/600",
+      "https://picsum.photos/seed/ab8/600/600"
+    ]
+  }
+]
