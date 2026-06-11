@@ -91,3 +91,30 @@ The team needs the app on Next.js (overrides the original "no Next.js / static S
 **Punted**
 - Blind-mode reveal + agree/disagree flag — Phase 4.
 - Export button (logic exists in `db.fetchExport`) + README — Phase 5.
+
+## Queue tweak (2026-06-11)
+
+- **Images:** 6 → **4** per project (evenly sampled across edition); grid is 2×2.
+- **Queue:** was all active (1246) → **AB500 flagship + Studio only (623)**.
+  - Hasura filter: `vertical_name = "studio"` OR (`tag_name = "ab500"` AND `is_artblocks = true`).
+  - Excludes Art Blocks Engine partner projects (~600+ dropped). 16 edge-case AB500-tagged Engine projects also excluded.
+  - Re-bake: `npm run fetch:projects`.
+
+## Phase 4+ — Grid, Categories, Next Image (2026-06)
+
+**Landed**
+- Three views via `AppShell`: Queue (one-by-one), Grid (bulk tag), Categories (human label browser).
+- `src/GridView.tsx`, `src/CategoriesView.tsx`, `src/views.ts`, `bulkAddTag` / `fetchCategories` in `src/db.ts`.
+- `src/media.ts` — shared deterministic image URL construction (runtime + fetch script).
+- `src/components/ProjectImage.tsx` — `next/image` wrapper; `remotePatterns` in `next.config.mjs`.
+- `src/resolveProject.ts` — show labeled projects even if outside current queue (post-rebake orphans).
+- Blind mode removed from UI (never implemented).
+
+**Punted**
+- In-app Export button (`fetchExport` exists in `src/db.ts`).
+
+## Documentation (2026-06)
+
+- **`AGENTS.md`** — primary guide for code agents: architecture, file map, invariants, pitfalls, common tasks.
+- **`README.md`** — setup, scripts, deploy, export SQL for humans.
+- Pointer comments in `App.tsx`, `db.ts`, `views.ts`, `layout.tsx`, `schema.sql`.

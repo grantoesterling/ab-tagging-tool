@@ -16,5 +16,3 @@ export type ReviewRow = {
   project_id: string;
   tagger: string;
 };
-
-export type Mode = "suggestions" | "blind";

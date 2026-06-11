@@ -12,3 +12,9 @@ export const PROJECTS: Project[] = (rawProjects as Project[])
     return (a as Project & { _i: number })._i - (b as Project & { _i: number })._i;
   })
   .map(({ _i, ...p }: Project & { _i: number }) => p);
+
+export const PROJECT_BY_ID = new Map<string, Project>();
+for (const p of PROJECTS) {
+  PROJECT_BY_ID.set(p.id, p);
+  PROJECT_BY_ID.set(p.id.toLowerCase(), p);
+}

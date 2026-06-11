@@ -1,8 +1,10 @@
 /**
  * One-off, build-time fetch of the tagging queue.
  *
- * Pulls every ACTIVE Art Blocks project (all chains) from the public, read-only
- * Hasura endpoint and bakes a static src/data/projects.json. This runs locally
+ * Pulls ACTIVE Art Blocks AB500 (flagship) + Studio projects from the public,
+ * read-only Hasura endpoint and bakes a static src/data/projects.json.
+ * Engine projects are excluded: AB500 requires is_artblocks=true; Studio is
+ * vertical_name="studio". Union ≈ 484 + 139 = 623 projects.
  * by a maintainer; the app NEVER fetches projects at runtime.
  *
  *   npm run fetch:projects
@@ -16,10 +18,23 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { constructImageUrl, sampleInvocations } from "../src/media";
 
 const ENDPOINT = "https://data.artblocks.io/v1/graphql";
-const IMAGES_PER_PROJECT = 6;
+const IMAGES_PER_PROJECT = 4;
 const PAGE_SIZE = 500;
+
+// Active AB500 (flagship only) + Art Blocks Studio. Excludes Engine verticals.
+const PROJECT_WHERE = {
+  active: { _eq: true },
+  invocations: { _gte: 1 },
+  _or: [
+    { vertical_name: { _eq: "studio" } },
+    {
+      _and: [{ tags: { tag_name: { _eq: "ab500" } } }, { is_artblocks: { _eq: true } }],
+    },
+  ],
+};
 
 type Row = {
   id: string;
@@ -49,51 +64,33 @@ async function gql<T>(query: string, variables: Record<string, unknown> = {}): P
   return json.data;
 }
 
-function sampleInvocations(invocations: number, count: number): number[] {
-  const max = invocations - 1;
-  if (max <= 0) return [0];
-  const out: number[] = [];
-  const seen = new Set<number>();
-  for (let k = 0; k < count; k++) {
-    const inv = Math.round((k * max) / (count - 1));
-    if (!seen.has(inv)) {
-      seen.add(inv);
-      out.push(inv);
-    }
-  }
-  return out;
-}
-
 function buildImageUrls(row: Row): string[] {
-  const contract = row.id.slice(0, 42);
-  const projectNumber = Number(row.id.split("-").pop());
   const chain = row.chain_id ?? 1;
   const inv = row.invocations ?? 0;
-  if (!Number.isFinite(projectNumber) || inv < 1) return [];
-  return sampleInvocations(inv, IMAGES_PER_PROJECT).map((invocation) => {
-    const tokenNumber = projectNumber * 1_000_000 + invocation;
-    return `https://media-proxy.artblocks.io/${chain}/${contract}/${tokenNumber}.png`;
-  });
+  if (inv < 1) return [];
+  return sampleInvocations(inv, IMAGES_PER_PROJECT).map((invocation) =>
+    constructImageUrl(row.id, invocation, chain),
+  );
 }
 
 async function main() {
   const rows: Row[] = [];
   for (let offset = 0; ; offset += PAGE_SIZE) {
     const data = await gql<{ projects_metadata: Row[] }>(
-      `query($limit:Int!,$offset:Int!){
+      `query($limit:Int!,$offset:Int!,$where:projects_metadata_bool_exp!){
         projects_metadata(
-          where:{active:{_eq:true}, invocations:{_gte:1}},
+          where:$where,
           order_by:{id:asc}, limit:$limit, offset:$offset
         ){ id name artist_name invocations chain_id }
       }`,
-      { limit: PAGE_SIZE, offset },
+      { limit: PAGE_SIZE, offset, where: PROJECT_WHERE },
     );
     const page = data.projects_metadata;
     rows.push(...page);
     process.stdout.write(`  fetched ${rows.length} projects...\r`);
     if (page.length < PAGE_SIZE) break;
   }
-  console.log(`\n  total active projects: ${rows.length}`);
+  console.log(`\n  total (AB500 flagship + Studio): ${rows.length}`);
 
   const byChain: Record<number, number> = {};
   const out: OutProject[] = [];

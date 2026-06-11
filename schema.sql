@@ -1,5 +1,6 @@
 -- AB internal tagging tool schema.
--- Two tables only. Projects are static JSON in the app, never in Supabase.
+-- Agent docs: AGENTS.md (data model, invariants, export query).
+-- Two tables only. Projects live in src/data/projects.json, never here.
 -- RLS stays OFF for this throwaway tool (see README "Security").
 
 create table if not exists labels (

@@ -1,0 +1,18 @@
+---
+description: Art Blocks tagging tool — read AGENTS.md before editing
+alwaysApply: true
+---
+
+# Tagging tool repo guide
+
+Before changing this codebase, read **`AGENTS.md`** at the repo root.
+
+Quick invariants:
+
+- Client-only Next.js app; **no** API routes or server actions for tagging data.
+- Supabase tables: `labels`, `reviews` only. Never mutate `tagger='model'` rows.
+- Projects and image URLs are **static** (`src/data/projects.json`); do not add runtime Hasura/Art Blocks fetches in the UI.
+- Resume/done state comes from `reviews`, not from presence of `labels`.
+- Tag list and key order: `src/tags.ts`. Supabase I/O: `src/db.ts`. Views: `src/App.tsx` + `*View.tsx`.
+
+Human setup and deploy: **`README.md`**. Change history: **`CHECKPOINT.md`**.

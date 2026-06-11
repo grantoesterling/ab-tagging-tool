@@ -1,3 +1,7 @@
+/**
+ * All Supabase access for the browser. Paginates past the 1000-row default limit.
+ * Never mutate tagger='model' rows. See AGENTS.md — "Data model".
+ */
 import { supabase } from "./supabase";
 import type { LabelRow } from "./types";
 
@@ -107,6 +111,51 @@ export async function commitReview(
     .from("reviews")
     .upsert({ project_id: projectId, tagger }, { onConflict: "project_id,tagger" });
   if (reviewErr) throw reviewErr;
+}
+
+/** Union of all human labels grouped by tag (deduped project ids per tag). */
+export async function fetchCategories(): Promise<Map<string, Set<string>>> {
+  const rows = await fetchAll<LabelRow>("labels", "project_id,tag,tagger", (q) =>
+    q.neq("tagger", "model"),
+  );
+  const map = new Map<string, Set<string>>();
+  for (const row of rows) {
+    let set = map.get(row.tag);
+    if (!set) {
+      set = new Set();
+      map.set(row.tag, set);
+    }
+    set.add(row.project_id);
+  }
+  return map;
+}
+
+/** Add one tag to many projects (merge — never removes existing tags). Upserts reviews. */
+export async function bulkAddTag(
+  tagger: string,
+  projectIds: string[],
+  tag: string,
+): Promise<void> {
+  if (projectIds.length === 0) return;
+
+  const rows: LabelRow[] = projectIds.map((project_id) => ({ project_id, tag, tagger }));
+  const CHUNK = 500;
+  for (let i = 0; i < rows.length; i += CHUNK) {
+    const chunk = rows.slice(i, i + CHUNK);
+    const { error } = await supabase
+      .from("labels")
+      .upsert(chunk, { onConflict: "project_id,tag,tagger", ignoreDuplicates: true });
+    if (error) throw error;
+  }
+
+  const reviews = projectIds.map((project_id) => ({ project_id, tagger }));
+  for (let i = 0; i < reviews.length; i += CHUNK) {
+    const chunk = reviews.slice(i, i + CHUNK);
+    const { error } = await supabase
+      .from("reviews")
+      .upsert(chunk, { onConflict: "project_id,tagger" });
+    if (error) throw error;
+  }
 }
 
 /** Export: human labels only, as { tag: [projectId, ...] } with union semantics. */

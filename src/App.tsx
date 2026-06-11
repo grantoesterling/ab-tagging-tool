@@ -1,19 +1,30 @@
+/**
+ * Root client app: session state, view routing (queue | grid | categories), Supabase sync.
+ * See AGENTS.md — "App state", "Views", "File map".
+ */
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppShell } from "./AppShell";
+import { CategoriesView } from "./CategoriesView";
+import { GridView } from "./GridView";
 import { Landing } from "./Landing";
-import { Review } from "./Review";
+import { QueueMeta, Review } from "./Review";
 import { PROJECTS } from "./projects";
 import { TAGS } from "./tags";
-import { commitReview, fetchHumanLabels, fetchModelLabels, fetchReviewedIds } from "./db";
-import type { Mode } from "./types";
+import type { View } from "./views";
+import {
+  bulkAddTag,
+  commitReview,
+  fetchCategories,
+  fetchHumanLabels,
+  fetchModelLabels,
+  fetchReviewedIds,
+} from "./db";
 
 const NAME_KEY = "ab-tagger-name";
-const MODE_KEY = "ab-tagger-mode";
 const VOCAB = new Set<string>(TAGS);
 const EMPTY: ReadonlySet<string> = new Set<string>();
-
-type Session = { tagger: string; mode: Mode };
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -21,38 +32,59 @@ function errMsg(err: unknown): string {
 
 export function App() {
   const [mounted, setMounted] = useState(false);
-  const [session, setSession] = useState<Session | null>(null);
+  const [tagger, setTagger] = useState<string | null>(null);
+  const [view, setView] = useState<View>("queue");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [reviewed, setReviewed] = useState<Set<string>>(new Set());
   const [modelLabels, setModelLabels] = useState<Map<string, Set<string>>>(new Map());
   const [humanLabels, setHumanLabels] = useState<Map<string, Set<string>>>(new Map());
+  const [categories, setCategories] = useState<Map<string, Set<string>> | null>(null);
+  const [categoriesLoading, setCategoriesLoading] = useState(false);
+
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
+  const indexRef = useRef(index);
+  indexRef.current = index;
+  const humanLabelsRef = useRef(humanLabels);
+  humanLabelsRef.current = humanLabels;
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+
   useEffect(() => setMounted(true), []);
 
-  const project = session && index < PROJECTS.length ? PROJECTS[index] : null;
+  const project = tagger && index < PROJECTS.length ? PROJECTS[index] : null;
   const projectId = project?.id;
 
-  const start = useCallback(async (tagger: string, mode: Mode) => {
+  const refreshCategories = useCallback(async () => {
+    setCategoriesLoading(true);
+    try {
+      setCategories(await fetchCategories());
+    } catch (err) {
+      setError(errMsg(err));
+    } finally {
+      setCategoriesLoading(false);
+    }
+  }, []);
+
+  const start = useCallback(async (name: string) => {
     setLoading(true);
     setError(null);
     try {
       const [reviewedIds, model, human] = await Promise.all([
-        fetchReviewedIds(tagger),
+        fetchReviewedIds(name),
         fetchModelLabels(),
-        fetchHumanLabels(tagger),
+        fetchHumanLabels(name),
       ]);
       setReviewed(reviewedIds);
       setModelLabels(model);
       setHumanLabels(human);
       const firstUnreviewed = PROJECTS.findIndex((p) => !reviewedIds.has(p.id));
       setIndex(firstUnreviewed === -1 ? PROJECTS.length : firstUnreviewed);
-      setSession({ tagger, mode });
-      localStorage.setItem(NAME_KEY, tagger);
-      localStorage.setItem(MODE_KEY, mode);
+      setTagger(name);
+      localStorage.setItem(NAME_KEY, name);
     } catch (err) {
       setError(errMsg(err));
     } finally {
@@ -60,30 +92,23 @@ export function App() {
     }
   }, []);
 
-  // Initialize the tag selection whenever we land on a different project.
-  // Priority: a previously committed set (revisiting) wins; otherwise pre-select
-  // model suggestions in suggestions mode, or nothing in blind mode.
   useEffect(() => {
-    if (!session || !projectId) {
+    if (view === "categories" && tagger) void refreshCategories();
+  }, [view, tagger, refreshCategories]);
+
+  useEffect(() => {
+    if (!tagger || !projectId) {
       setSelected(new Set());
       return;
     }
     if (reviewed.has(projectId)) {
       setSelected(new Set(humanLabels.get(projectId) ?? []));
-    } else if (session.mode === "suggestions") {
+    } else {
       const model = modelLabels.get(projectId);
       setSelected(new Set([...(model ?? [])].filter((t) => VOCAB.has(t))));
-    } else {
-      setSelected(new Set());
     }
-    // Intentionally keyed only on the project identity (and session); the maps are
-    // read fresh when navigation happens and must not reset mid-edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, session]);
-
-  const advance = useCallback(() => {
-    setIndex((i) => Math.min(PROJECTS.length, i + 1));
-  }, []);
+  }, [projectId, tagger]);
 
   const toggle = useCallback((tag: string) => {
     setSelected((prev) => {
@@ -95,48 +120,87 @@ export function App() {
   }, []);
 
   const save = useCallback(() => {
-    if (!session || !project) return;
-    const id = project.id;
-    const name = project.name;
-    const existing = humanLabels.get(id) ?? EMPTY;
-    const sel = new Set(selected);
-    // Optimistic: update local state and advance immediately for throughput.
+    if (!tagger) return;
+    const i = indexRef.current;
+    const p = PROJECTS[i];
+    if (!p) return;
+
+    const id = p.id;
+    const existing = humanLabelsRef.current.get(id) ?? EMPTY;
+    const sel = new Set(selectedRef.current);
+
     setHumanLabels((prev) => new Map(prev).set(id, sel));
     setReviewed((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
-    advance();
-    void commitReview(session.tagger, id, sel, new Set(existing)).catch((err) =>
-      setError(`Save failed for "${name}": ${errMsg(err)}`),
+    setIndex(Math.min(PROJECTS.length, i + 1));
+
+    void commitReview(tagger, id, sel, new Set(existing)).catch((err) =>
+      setError(`Save failed for "${p.name}": ${errMsg(err)}`),
     );
-  }, [session, project, humanLabels, selected, advance]);
+  }, [tagger]);
 
   const skip = useCallback(() => {
-    if (!session || !project) return;
-    const id = project.id;
-    const name = project.name;
-    const existing = new Set(humanLabels.get(id) ?? EMPTY);
-    // Commit a review with no label change (uncertain / zero-tag commit is valid).
+    if (!tagger) return;
+    const i = indexRef.current;
+    const p = PROJECTS[i];
+    if (!p) return;
+
+    const id = p.id;
+    const existing = new Set(humanLabelsRef.current.get(id) ?? EMPTY);
+
     setReviewed((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
-    advance();
-    void commitReview(session.tagger, id, existing, existing).catch((err) =>
-      setError(`Skip failed for "${name}": ${errMsg(err)}`),
+    setIndex(Math.min(PROJECTS.length, i + 1));
+
+    void commitReview(tagger, id, existing, existing).catch((err) =>
+      setError(`Skip failed for "${p.name}": ${errMsg(err)}`),
     );
-  }, [session, project, humanLabels, advance]);
+  }, [tagger]);
 
   const prev = useCallback(() => {
     setIndex((i) => Math.max(0, i - 1));
   }, []);
 
-  // Keyboard: 1-8 toggle, Enter saves+advances, S skips, ArrowLeft goes back.
+  const applyBulkTag = useCallback(
+    async (projectIds: string[], tag: string) => {
+      if (!tagger) return;
+      await bulkAddTag(tagger, projectIds, tag);
+      setHumanLabels((prev) => {
+        const next = new Map(prev);
+        for (const id of projectIds) {
+          const tags = new Set(next.get(id) ?? []);
+          tags.add(tag);
+          next.set(id, tags);
+        }
+        return next;
+      });
+      setReviewed((prev) => {
+        const next = new Set(prev);
+        for (const id of projectIds) next.add(id);
+        return next;
+      });
+      if (categories) {
+        setCategories((prev) => {
+          if (!prev) return prev;
+          const next = new Map(prev);
+          const set = new Set(next.get(tag) ?? []);
+          for (const id of projectIds) set.add(id);
+          next.set(tag, set);
+          return next;
+        });
+      }
+    },
+    [tagger, categories],
+  );
+
   useEffect(() => {
-    if (!session || !project) return;
+    if (!tagger || !project || view !== "queue") return;
     function onKey(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
       if (e.key >= "1" && e.key <= "8") {
-        const i = Number(e.key) - 1;
-        if (i < TAGS.length) {
+        const n = Number(e.key) - 1;
+        if (n < TAGS.length) {
           e.preventDefault();
-          toggle(TAGS[i]);
+          toggle(TAGS[n]);
         }
       } else if (e.key === "Enter") {
         e.preventDefault();
@@ -151,59 +215,93 @@ export function App() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [session, project, toggle, save, skip, prev]);
+  }, [tagger, project, view, toggle, save, skip, prev]);
 
   if (!mounted) return null;
 
-  if (!session) {
+  if (!tagger) {
     return (
       <>
-        <Landing
-          initialName={localStorage.getItem(NAME_KEY) ?? ""}
-          initialMode={(localStorage.getItem(MODE_KEY) as Mode) ?? "suggestions"}
-          onStart={start}
-        />
+        <Landing initialName={localStorage.getItem(NAME_KEY) ?? ""} onStart={start} />
         {loading && <div className="toast">Loading your progress…</div>}
         {error && <div className="toast error">{error}</div>}
       </>
     );
   }
 
-  if (!project) {
-    return (
-      <div className="done">
-        <div>
-          <h1>All caught up</h1>
-          <p className="muted">
-            {session.tagger}: {reviewed.size} / {PROJECTS.length} reviewed.
-          </p>
-          <button onClick={prev}>← Review the last one</button>
-        </div>
-        {error && <div className="toast error">{error}</div>}
-      </div>
-    );
-  }
-
-  const modelTags = modelLabels.get(project.id) ?? EMPTY;
-
-  return (
-    <>
-      <Review
-        project={project}
+  const queueMeta =
+    view === "queue" && project ? (
+      <QueueMeta
         index={index}
         total={PROJECTS.length}
         reviewedCount={reviewed.size}
-        tagger={session.tagger}
-        mode={session.mode}
-        selected={selected}
-        modelTags={modelTags as Set<string>}
         alreadyReviewed={reviewed.has(project.id)}
-        onToggle={toggle}
-        onSave={save}
-        onSkip={skip}
-        onPrev={prev}
       />
-      {error && <div className="toast error">{error}</div>}
+    ) : view === "queue" ? (
+      <span>{reviewed.size} / {PROJECTS.length} reviewed</span>
+    ) : null;
+
+  return (
+    <>
+      <AppShell tagger={tagger} view={view} onViewChange={setView} meta={queueMeta}>
+        {view === "queue" && project && (
+          <Review
+            key={project.id}
+            project={project}
+            index={index}
+            selected={selected}
+            modelTags={(modelLabels.get(project.id) ?? EMPTY) as Set<string>}
+            onToggle={toggle}
+            onSave={save}
+            onSkip={skip}
+            onPrev={prev}
+          />
+        )}
+
+        {view === "queue" && !project && (
+          <div className="done">
+            <h1>All caught up</h1>
+            <p className="muted">
+              {tagger}: {reviewed.size} / {PROJECTS.length} reviewed.
+            </p>
+            <button type="button" onClick={prev}>
+              ← Review the last one
+            </button>
+          </div>
+        )}
+
+        {view === "grid" && (
+          <GridView
+            projects={PROJECTS}
+            reviewed={reviewed}
+            humanLabels={humanLabels}
+            onApplyTag={async (ids, tag) => {
+              try {
+                await applyBulkTag(ids, tag);
+              } catch (err) {
+                setError(`Bulk tag failed: ${errMsg(err)}`);
+                throw err;
+              }
+            }}
+          />
+        )}
+
+        {view === "categories" && (
+          <CategoriesView
+            categories={categories}
+            loading={categoriesLoading}
+            onRefresh={() => void refreshCategories()}
+          />
+        )}
+      </AppShell>
+      {error && (
+        <div className="toast error">
+          {error}
+          <button type="button" className="toast-dismiss" onClick={() => setError(null)}>
+            ×
+          </button>
+        </div>
+      )}
     </>
   );
 }
