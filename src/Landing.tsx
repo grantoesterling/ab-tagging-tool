@@ -15,12 +15,15 @@ export function Landing({ initialName, onStart }: Props) {
   }
 
   return (
-    <div className="landing">
-      <form className="landing-card" onSubmit={submit}>
-        <h1>Who's tagging?</h1>
-        <p className="muted">
-          Your name is the <code>tagger</code> for this session. Pick the same spelling each
-          time so resume works. Model suggestions will be pre-selected — accept, edit, or add.
+    <div className="grid h-full place-items-center p-4">
+      <form
+        className="flex w-full max-w-[460px] flex-col gap-3.5 rounded-[10px] border border-line bg-panel p-6"
+        onSubmit={submit}
+      >
+        <h1 className="m-0 text-[22px]">Who&apos;s tagging?</h1>
+        <p className="text-muted">
+          Your name is the <code>tagger</code> for this session. Pick the same spelling each time so
+          resume works. Model suggestions will be pre-selected — accept, edit, or add.
         </p>
         <input
           autoFocus
@@ -28,6 +31,7 @@ export function Landing({ initialName, onStart }: Props) {
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. grant"
           aria-label="Your name"
+          className="w-full rounded-md border border-line bg-bg px-3 py-3 text-base text-fg focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
         />
         <button type="submit" disabled={!trimmed}>
           Start tagging →

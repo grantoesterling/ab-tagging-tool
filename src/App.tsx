@@ -223,8 +223,16 @@ export function App() {
     return (
       <>
         <Landing initialName={localStorage.getItem(NAME_KEY) ?? ""} onStart={start} />
-        {loading && <div className="toast">Loading your progress…</div>}
-        {error && <div className="toast error">{error}</div>}
+        {loading && (
+          <div className="fixed bottom-4 left-1/2 max-w-[80vw] -translate-x-1/2 rounded-md border border-line bg-panel px-3.5 py-2.5">
+            Loading your progress…
+          </div>
+        )}
+        {error && (
+          <div className="fixed bottom-4 left-1/2 max-w-[80vw] -translate-x-1/2 rounded-md border border-error bg-panel px-3.5 py-2.5 text-error-fg">
+            {error}
+          </div>
+        )}
       </>
     );
   }
@@ -259,14 +267,16 @@ export function App() {
         )}
 
         {view === "queue" && !project && (
-          <div className="done">
-            <h1>All caught up</h1>
-            <p className="muted">
-              {tagger}: {reviewed.size} / {PROJECTS.length} reviewed.
-            </p>
-            <button type="button" onClick={prev}>
-              ← Review the last one
-            </button>
+          <div className="grid h-full place-items-center text-center">
+            <div>
+              <h1>All caught up</h1>
+              <p className="text-muted">
+                {tagger}: {reviewed.size} / {PROJECTS.length} reviewed.
+              </p>
+              <button type="button" onClick={prev}>
+                ← Review the last one
+              </button>
+            </div>
           </div>
         )}
 
@@ -295,9 +305,13 @@ export function App() {
         )}
       </AppShell>
       {error && (
-        <div className="toast error">
+        <div className="fixed bottom-4 left-1/2 z-10 flex max-w-[80vw] -translate-x-1/2 items-center gap-2.5 rounded-md border border-error bg-panel px-3.5 py-2.5 text-error-fg">
           {error}
-          <button type="button" className="toast-dismiss" onClick={() => setError(null)}>
+          <button
+            type="button"
+            className="border border-current bg-transparent px-2 py-0.5 text-base leading-none text-inherit"
+            onClick={() => setError(null)}
+          >
             ×
           </button>
         </div>

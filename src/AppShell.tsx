@@ -1,3 +1,4 @@
+import { cn } from "./lib/cn";
 import type { View } from "./views";
 import { VIEWS } from "./views";
 
@@ -11,16 +12,21 @@ type Props = {
 
 export function AppShell({ tagger, view, onViewChange, meta, children }: Props) {
   return (
-    <div className="app">
-      <header className="topbar">
-        <div className="topbar-left">
-          <div className="brand">AB Tagging · {tagger}</div>
-          <nav className="view-nav" aria-label="Views">
+    <div className="flex min-h-screen flex-1 flex-col">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-panel px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="font-bold tracking-wide">AB Tagging · {tagger}</div>
+          <nav className="flex gap-1" aria-label="Views">
             {VIEWS.map((v) => (
               <button
                 key={v.id}
                 type="button"
-                className={view === v.id ? "active" : ""}
+                className={cn(
+                  "rounded-md border px-3 py-1.5 text-[13px]",
+                  view === v.id
+                    ? "border-line bg-bg text-fg"
+                    : "border-transparent bg-transparent text-muted hover:text-fg",
+                )}
                 onClick={() => onViewChange(v.id)}
               >
                 {v.label}
@@ -28,7 +34,7 @@ export function AppShell({ tagger, view, onViewChange, meta, children }: Props) 
             ))}
           </nav>
         </div>
-        {meta && <div className="progress">{meta}</div>}
+        {meta && <div className="tabular-nums text-muted">{meta}</div>}
       </header>
       {children}
     </div>
